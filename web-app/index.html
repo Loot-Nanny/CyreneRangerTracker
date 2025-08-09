@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyrene Ranger Tracker</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .ranger-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .ranger-card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .ranger-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .ranger-name {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #ffd700;
+        }
+
+        .kill-time {
+            font-size: 1.1em;
+            margin-bottom: 8px;
+        }
+
+        .status {
+            font-size: 0.9em;
+            padding: 5px 10px;
+            border-radius: 15px;
+            display: inline-block;
+            font-weight: bold;
+        }
+
+        .status.ready {
+            background: rgba(76, 175, 80, 0.3);
+            color: #4caf50;
+            border: 1px solid #4caf50;
+        }
+
+        .status.cooldown {
+            background: rgba(244, 67, 54, 0.3);
+            color: #f44336;
+            border: 1px solid #f44336;
+        }
+
+        .last-updated {
+            text-align: center;
+            font-size: 0.9em;
+            color: rgba(255, 255, 255, 0.7);
+            margin-top: 20px;
+        }
+
+        .loading {
+            text-align: center;
+            font-size: 1.2em;
+            color: #ffd700;
+        }
+
+        .error {
+            text-align: center;
+            color: #f44336;
+            background: rgba(244, 67, 54, 0.2);
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+            
+            h1 {
+                font-size: 2em;
+            }
+            
+            .ranger-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Cyrene Ranger Tracker</h1>
+        
+        <div id="loading" class="loading">Loading ranger data...</div>
+        <div id="error" class="error" style="display: none;"></div>
+        
+        <div id="ranger-grid" class="ranger-grid" style="display: none;">
+            <!-- Ranger cards will be populated here -->
+        </div>
+        
+        <div id="last-updated" class="last-updated"></div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_ENDPOINT = 'YOUR_API_GATEWAY_URL'; // Will be updated after deployment
+        const RANGERS = [
+            'Desert Ranger',
+            'Biome Ranger', 
+            'Zel Ranger',
+            'Robot Ranger',
+            'Atlas Ranger',
+            'Swamp Ranger'
+        ];
+
+        // State
+        let rangerData = {};
+        let lastUpdated = null;
+
+        // Initialize the application
+        async function init() {
+            try {
+                await loadRangerData();
+                renderRangers();
+                startAutoRefresh();
+            } catch (error) {
+                showError('Failed to load ranger data: ' + error.message);
+            }
+        }
+
+        // Load ranger data from DynamoDB via API Gateway
+        async function loadRangerData() {
+            try {
+                const response = await fetch(`${API_ENDPOINT}/rangers`, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                rangerData = data.rangers || {};
+                lastUpdated = new Date();
+            } catch (error) {
+                console.error('Error loading ranger data:', error);
+                throw error;
+            }
+        }
+
+        // Render ranger cards
+        function renderRangers() {
+            const grid = document.getElementById('ranger-grid');
+            const loading = document.getElementById('loading');
+            const error = document.getElementById('error');
+
+            // Hide loading and error
+            loading.style.display = 'none';
+            error.style.display = 'none';
+
+            // Clear existing content
+            grid.innerHTML = '';
+
+            // Create ranger cards
+            RANGERS.forEach(rangerName => {
+                const card = createRangerCard(rangerName);
+                grid.appendChild(card);
+            });
+
+            // Show grid
+            grid.style.display = 'grid';
+
+            // Update last updated time
+            updateLastUpdated();
+        }
+
+        // Create a ranger card element
+        function createRangerCard(rangerName) {
+            const card = document.createElement('div');
+            card.className = 'ranger-card';
+
+            const killTime = rangerData[rangerName];
+            const status = getRangerStatus(killTime);
+
+            card.innerHTML = `
+                <div class="ranger-name">${rangerName}</div>
+                <div class="kill-time">
+                    ${killTime ? formatKillTime(killTime) : 'Never killed'}
+                </div>
+            `;
+
+            return card;
+        }
+
+        // Get ranger status based on kill time
+        function getRangerStatus(killTime) {
+            if (!killTime) {
+                return { class: 'ready', text: 'Ready to kill' };
+            }
+
+            const killDate = new Date(killTime);
+            const now = new Date();
+            const timeDiff = now - killDate;
+            const hoursDiff = timeDiff / (1000 * 60 * 60);
+
+            if (hoursDiff >= 24) {
+                return { class: 'ready', text: 'Ready to kill' };
+            } else {
+                const remainingHours = Math.floor(24 - hoursDiff);
+                const remainingMinutes = Math.floor((24 - hoursDiff - remainingHours) * 60);
+                return { 
+                    class: 'cooldown', 
+                    text: `Cooldown: ${remainingHours}h ${remainingMinutes}m remaining` 
+                };
+            }
+        }
+
+        // Format kill time for display
+        function formatKillTime(killTime) {
+            const date = new Date(killTime);
+            return date.toLocaleString();
+        }
+
+        // Update last updated timestamp
+        function updateLastUpdated() {
+            const element = document.getElementById('last-updated');
+            if (lastUpdated) {
+                element.textContent = `Last updated: ${lastUpdated.toLocaleString()}`;
+            }
+        }
+
+        // Show error message
+        function showError(message) {
+            const error = document.getElementById('error');
+            const loading = document.getElementById('loading');
+            
+            loading.style.display = 'none';
+            error.textContent = message;
+            error.style.display = 'block';
+        }
+
+        // Auto-refresh data every 30 seconds
+        function startAutoRefresh() {
+            setInterval(async () => {
+                try {
+                    await loadRangerData();
+                    renderRangers();
+                } catch (error) {
+                    console.error('Auto-refresh error:', error);
+                }
+            }, 30000); // 30 seconds
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

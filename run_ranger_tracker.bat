@@ -1,0 +1,3 @@
+@echo off
+echo Starting Cyrene Ranger Tracker...
+start "" "dist\CyreneRangerTracker.exe"
